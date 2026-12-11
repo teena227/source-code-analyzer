@@ -32,12 +32,24 @@ Rules:
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+
+function contentToText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((part) => !part?.thought)
+      .map((part) => (typeof part === "string" ? part : part?.text ?? ""))
+      .join("");
+  }
+  return String(content ?? "");
+}
+
 function makeLlm(model) {
   return new ChatGoogleGenerativeAI({
     apiKey: process.env.GEMINI_API_KEY,
     model,
     temperature: 0.2,
-    maxRetries: 0,
+    maxRetries: 0, 
   });
 }
 
@@ -56,12 +68,12 @@ function isRetryable(err) {
 
 function getWaitMs(err, attempt) {
   if (err?.status === 429) {
-    
+  
     const match = String(err?.message || "").match(/retry in ([\d.]+)\s*s/i);
     if (match) return Math.ceil(parseFloat(match[1]) * 1000) + 1000;
     return 20000 * (attempt + 1); 
   }
-    return 8000 * (attempt + 1); 
+  return 8000 * (attempt + 1); 
 }
 
 async function generate(messages, modelList) {
@@ -102,7 +114,7 @@ function formatHistory(history) {
   return history
     .map((m) => {
       const who = m.role === "user" ? "User" : "Assistant";
-      return `${who}: ${m.content.slice(0, 500)}`; 
+      return `${who}: ${String(m.content).slice(0, 500)}`; 
     })
     .join("\n");
 }
@@ -121,7 +133,7 @@ async function condenseQuestion(question, history) {
     CONDENSE_MODEL ? [CONDENSE_MODEL] : null
   );
 
-  const rewritten = String(response.content).trim();
+  const rewritten = contentToText(response.content).trim();
   return rewritten || question;
 }
 
@@ -142,7 +154,7 @@ export async function answerQuestion(question, repo, sessionId, ownerId, k = 5) 
     };
   }
 
-  
+
   const neighbors = await getNeighborChunks(chunks, repo, ownerId);
   const context = buildExpandedContext(chunks, neighbors);
 
@@ -151,7 +163,7 @@ export async function answerQuestion(question, repo, sessionId, ownerId, k = 5) 
     ["human", `Code context:\n\n${context}\n\nQuestion: ${standaloneQuestion}`],
   ]);
 
-  const answer = String(response.content);
+  const answer = contentToText(response.content);
 
   
   await saveMessage(sessionId, repo, ownerId, "user", question);
